@@ -890,7 +890,7 @@ function PostReplies({post,replies,userKey,canReply,color,onAdded,onRemoved,onRe
     <button aria-expanded={open} onClick={()=>setOpen(o=>!o)} style={{...link,fontSize:13,fontWeight:700,color}}>💬 {replies.length?`${replies.length} ${replies.length===1?"reply":"replies"}`:"Reply"} {open?"▲":"▼"}</button>
     {open&&<div>
       {replies.map(r=>(<div key={r.id} style={{margin:"8px 0",padding:"10px 12px",borderRadius:14,background:r.from_hallie?"rgba(200,137,90,0.12)":"rgba(200,137,90,0.05)"}}>
-        <div style={{fontSize:12,fontWeight:700,color:"#5a2e0e"}}>{r.is_anonymous?"👤 Anonymous":r.display_name}{r.from_hallie?" 🌿 Hallie":""}{r.user_id===userKey?" (you)":""}</div>
+        <div style={{fontSize:12,fontWeight:700,color:"#5a2e0e"}}>{r.is_anonymous?"👤 Anonymous":r.display_name}{r.from_hallie?" 🌿":""}{r.user_id===userKey?" (you)":""}</div>
         <p style={{fontFamily:"'Lora',serif",fontSize:14,color:"#5a3a1a",lineHeight:1.6,margin:"4px 0",whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{r.content}</p>
         <div style={{display:"flex",gap:14}}>{r.user_id!==userKey&&<><button style={link} onClick={()=>onReport(r)}>🚩 Report</button><button style={link} onClick={()=>onBlock(r.user_id)}>🚫 Block</button></>}{(r.user_id===userKey||isAdmin)&&<button style={link} onClick={()=>remove(r)}>Delete</button>}</div>
       </div>))}
