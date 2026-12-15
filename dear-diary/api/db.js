@@ -1,6 +1,6 @@
 // Every database read/write from the app goes through here.
 // The caller's identity comes from a signed session token, never from the request itself.
-import { config, sb, sessionEmail, publicUser, opaqueId, readBody, ADMIN_EMAIL } from "./_lib.js";
+import { config, sb, sessionEmail, publicUser, opaqueId, anonId, readBody, ADMIN_EMAIL } from "./_lib.js";
 
 // Private tables: each row belongs to one person, identified by this column.
 const OWNED = {
@@ -20,6 +20,7 @@ const OWNED = {
 const SHARED = {
   communities: ["GET"],
   community_posts: ["GET", "POST", "DELETE"],
+  community_replies: ["GET", "POST", "DELETE"],
   post_reactions: ["GET", "POST", "DELETE"],
   reports: ["POST"],
   users: ["GET"],
@@ -54,7 +55,42 @@ function buildQuery(params) {
 
 function hideMember(rowsOut, field, me, isAdmin) {
   if (isAdmin || !Array.isArray(rowsOut)) return rowsOut;
-  return rowsOut.map((r) => (r && r[field] && r[field] !== me ? { ...r, [field]: opaqueId(r[field]) } : r));
+  return rowsOut.map((r) => (r && r[field] && r[field] !== me ? { ...r, [field]: r.is_anonymous ? anonId(r[field]) : opaqueId(r[field]) } : r));
+}
+
+// Posts and replies, minus anyone this member has blocked (under their name or anonymously)
+async function visibleTo(me, rowsOut) {
+  if (!Array.isArray(rowsOut) || !rowsOut.length) return rowsOut;
+  const b = await sb(`blocked_users?blocker_id=eq.${encodeURIComponent(me)}&select=blocked_id`);
+  const blocked = new Set((Array.isArray(b.data) ? b.data : []).map((x) => x.blocked_id));
+  if (!blocked.size) return rowsOut;
+  return rowsOut.filter((r) => r.user_id === me || !(blocked.has(r.user_id) || blocked.has(opaqueId(r.user_id)) || blocked.has(anonId(r.user_id))));
+}
+
+// Members may only filter shared posts in these ways, so nobody can look up who wrote an anonymous one
+const FEED_FILTERS = ["id", "post_id", "community_id", "submit_to_sotm", "limit"];
+function safeFeedQuery(params) {
+  const out = new URLSearchParams();
+  for (const k of FEED_FILTERS) for (const v of params.getAll(k)) out.append(k, v);
+  if (/^created_at\.(asc|desc)$/.test(params.get("order") || "")) out.set("order", params.get("order"));
+  return out;
+}
+
+const isFeed = (t) => t === "community_posts" || t === "community_replies";
+
+// A reply's author, name and community are always decided here, never by the app.
+async function buildReply(me, isAdmin, r) {
+  const content = String(r.content || "").trim().slice(0, 1000);
+  const p = await sb(`community_posts?id=eq.${encodeURIComponent(r.post_id || "")}&select=id,community_id`);
+  const post = Array.isArray(p.data) ? p.data[0] : null;
+  if (!content || !post) return null;
+  const is_anonymous = r.is_anonymous === true;
+  let display_name = "Anonymous";
+  if (!is_anonymous) {
+    const u = await sb(`users?email=eq.${encodeURIComponent(me)}&select=username`);
+    display_name = (Array.isArray(u.data) && u.data[0]?.username) || me.split("@")[0];
+  }
+  return { post_id: post.id, community_id: post.community_id, user_id: me, display_name, content, is_anonymous, from_hallie: isAdmin && !is_anonymous };
 }
 
 export default async function handler(req, res) {
@@ -113,23 +149,30 @@ export default async function handler(req, res) {
 
     if (M === "GET") {
       if (table === "set_it_down_submissions" && !isAdmin) return res.status(403).json({ error: "forbidden" });
-      if (table === "community_posts" && !isAdmin) {
+      const q = !isAdmin && (isFeed(table) || table === "post_reactions") ? safeFeedQuery(params) : params;
+      if (isFeed(table) && !isAdmin) {
         const allowed = await allowedCommunityIds(me);
         if (!allowed.length) return res.status(200).json([]);
-        params.append("community_id", `in.(${allowed.join(",")})`);
+        q.append("community_id", `in.(${allowed.join(",")})`);
       }
-      const r = await sb(`${table}${buildQuery(params)}`);
+      const r = await sb(`${table}${buildQuery(q)}`);
       let out = r.data;
-      if (table === "community_posts" || table === "post_reactions") out = hideMember(out, "user_id", me, isAdmin);
+      if (isFeed(table)) out = await visibleTo(me, out);
+      if (isFeed(table) || table === "post_reactions") out = hideMember(out, "user_id", me, isAdmin);
       return res.status(r.status).json(out);
     }
 
     if (M === "POST") {
       let list = rows(body || {});
+      if (table === "community_replies") {
+        const reply = await buildReply(me, isAdmin, list[0] || {});
+        if (!reply) return res.status(400).json({ error: "bad_reply" });
+        list = [reply];
+      }
       if (table === "community_posts") list = list.map((r) => (r.is_anonymous === true && r.user_id === "anonymous" ? r : { ...r, user_id: me }));
       if (table === "post_reactions") list = list.map((r) => ({ ...r, user_id: me }));
       if (table === "reports") list = list.map((r) => ({ ...r, reporter_id: me }));
-      if (!isAdmin && (table === "community_posts" || table === "post_reactions")) {
+      if (!isAdmin && (isFeed(table) || table === "post_reactions")) {
         const allowed = new Set(await allowedCommunityIds(me));
         let communityIds = list.map((r) => r.community_id);
         if (table === "post_reactions") {
@@ -147,13 +190,13 @@ export default async function handler(req, res) {
       if (table === "set_it_down_submissions") list = list.map((r) => ({ word: String(r.word || "").trim().slice(0, ["app", "walk"].includes(r.event_tag) ? 140 : 40), event_tag: ["app", "walk"].includes(r.event_tag) ? r.event_tag : (r.event_tag || "set-it-down-saturday") }));
       const r = await sb(table, { method: "POST", body: Array.isArray(body) ? list : list[0], prefer });
       let out = r.data;
-      if (table === "community_posts" || table === "post_reactions") out = hideMember(out, "user_id", me, isAdmin);
+      if (isFeed(table) || table === "post_reactions") out = hideMember(out, "user_id", me, isAdmin);
       return res.status(r.status).json(out);
     }
 
     if (M === "DELETE") {
       // Members can only remove their own posts and reactions; Hallie can remove any post.
-      if (!(isAdmin && table === "community_posts")) { params.delete("user_id"); params.append("user_id", `eq.${me}`); }
+      if (!(isAdmin && isFeed(table))) { params.delete("user_id"); params.append("user_id", `eq.${me}`); }
       const r = await sb(`${table}${buildQuery(params)}`, { method: "DELETE", prefer });
       return res.status(r.status).json(r.data);
     }

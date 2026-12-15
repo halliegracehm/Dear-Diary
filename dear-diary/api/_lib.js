@@ -118,6 +118,11 @@ export function opaqueId(email) {
   return "m_" + crypto.createHmac("sha256", signingKey()).update("member:" + email).digest("base64url").slice(0, 16);
 }
 
+// Anonymous posts and replies get a different id, so they can't be matched to someone's named posts
+export function anonId(email) {
+  return email && email !== "anonymous" ? opaqueId("anon:" + email) : email;
+}
+
 export async function revenueCatPlan(email) {
   try {
     const r = await fetch(`https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(email)}`, {
