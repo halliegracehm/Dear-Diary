@@ -34,7 +34,8 @@ function rows(body) { return Array.isArray(body) ? body : [body]; }
 // ── Community tiers ──
 // Communities have a min_tier; a member's plan decides which ones they can read and post in.
 // "premium" is the communities table's name for the Off the Record tier.
-const TIER_LEVEL = { free: 0, community: 1, premium: 2, offtherecord: 2 };
+// "archived" rooms are retired: only Hallie can see them.
+const TIER_LEVEL = { free: 0, community: 1, premium: 2, offtherecord: 2, archived: 99 };
 
 // Ids of the communities this person's plan unlocks.
 async function allowedCommunityIds(me) {
@@ -45,7 +46,7 @@ async function allowedCommunityIds(me) {
   const plan = Array.isArray(u.data) && u.data[0] ? u.data[0].plan : "free";
   const level = TIER_LEVEL[plan] ?? 0;
   if (!Array.isArray(cs.data)) return [];
-  return cs.data.filter((c) => (TIER_LEVEL[c.min_tier] ?? 0) <= level).map((c) => String(c.id));
+  return cs.data.filter((c) => (TIER_LEVEL[c.min_tier] ?? 99) <= level).map((c) => String(c.id));
 }
 
 function buildQuery(params) {
