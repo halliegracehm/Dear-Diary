@@ -116,9 +116,10 @@ import { DAILY_TOPICS, todaysMessage } from "./dailyMessages.js";
 const PLANS={
   free:{name:"Free",price:"$0",per:"",color:"#7a8c6e",tag:"A place to write and let things out.",features:["30 journal entries a month","The Confession Booth, with anonymous posts and replies","Daily and weekly writing prompts","Breathwork, calming sounds, and 1 guided meditation","Mood check-ins, trackers, and all challenges","Ask Hallie: send her a private note"]},
   community:{name:"Community",price:"$6.99",per:"/month",color:"#b8733f",tag:"For writing more and finding your people.",plus:"Everything in Free, plus:",features:["Unlimited journal entries","A daily message on the topics you pick: affirmations, Bible verses, business and career, or parenthood","The Community rooms","Start your own private circles for friends and family"]},
-  offtherecord:{name:"Off the Record",price:"$12.99",per:"/month",color:"#7a4a1e",tag:"For going deeper with yourself.",plus:"Everything in Community, plus:",features:["Hallie's Insight: a warm AI reflection on any entry","Ask to be a guest on the My Inner Mind podcast","The Off the Record room, where Hallie hangs out","2 more guided meditations: Morning Intention and Let It Go","Download your whole journal to keep"]},
+  offtherecord:{name:"Off the Record",price:"$12.99",per:"/month",color:"#7a4a1e",tag:"For going deeper with yourself.",plus:"Everything in Community, plus:",features:["Hallie's Insight: a warm AI reflection on any entry","A monthly voice note from Hallie",
+"Ask to be a guest on the My Inner Mind podcast","The Off the Record room, where Hallie hangs out","2 more guided meditations: Morning Intention and Let It Go","Download your whole journal to keep"]},
 };
-const PLAN_COMPARE=[["Journal entries","30 a month","Unlimited","Unlimited"],["The Confession Booth",1,1,1],["Writing prompts",1,1,1],["Challenges and trackers",1,1,1],["Ask Hallie",1,1,1],["Join a private circle",1,1,1],["Start a private circle",0,1,1],["Daily messages",0,1,1],["Community rooms",0,1,1],["Guided meditations","1","1","3"],["Off the Record room",0,0,1],["Be a podcast guest",0,0,1],["Hallie's Insight",0,0,1],["Download your journal",0,0,1]];
+const PLAN_COMPARE=[["Journal entries","30 a month","Unlimited","Unlimited"],["The Confession Booth",1,1,1],["Writing prompts",1,1,1],["Challenges and trackers",1,1,1],["Ask Hallie",1,1,1],["Join a private circle",1,1,1],["Start a private circle",0,1,1],["Daily messages",0,1,1],["Community rooms",0,1,1],["Guided meditations","1","1","3"],["Off the Record room",0,0,1],["Monthly voice note from Hallie",0,0,1],["Be a podcast guest",0,0,1],["Hallie's Insight",0,0,1],["Download your journal",0,0,1]];
 const THEMES={original:{name:"Original",icon:"🌿",bg:"linear-gradient(180deg,#eef0ec 0%,#f3eee4 30%,#f5ebdc 65%,#efe2cf 100%)",header:"rgba(243,242,236,0.88)",text:"#5a2e0e",subtext:"#b08060",accent:"#c8895a",accentDark:"#7a4a1e",border:"rgba(200,137,90,0.15)"},midnight:{name:"Midnight",icon:"🌙",bg:"linear-gradient(160deg,#1a1a2e 0%,#16213e 50%,#0f3460 100%)",header:"rgba(20,20,40,0.95)",text:"#e8d5b0",subtext:"#a08060",accent:"#d4956a",accentDark:"#f0c080",border:"rgba(212,149,106,0.2)"},plum:{name:"Plum & Rose",icon:"💜",bg:"linear-gradient(160deg,#2d1b3d 0%,#3d1a3a 50%,#4a1942 100%)",header:"rgba(40,15,45,0.95)",text:"#f0d0e8",subtext:"#c090b0",accent:"#e0709a",accentDark:"#f0a0c0",border:"rgba(200,80,140,0.25)"}};
 const AFFIRMATIONS=["I am safe in this moment.","I don't have to solve everything right now.","I am allowed to slow down.","I can take this one breath at a time.","My feelings are valid, even when they're heavy.","I am becoming someone I'm proud of.","I trust myself to handle what comes.","I don't need permission to take up space.","I am enough, even on my hardest days.","I honor the person I'm growing into.","I am allowed to outgrow people and patterns.","Healing doesn't have a deadline.","I am learning, not failing.","Every small step still counts.","I release what no longer serves me.","I show up for my life, even when it's hard.","I am building something meaningful.","My consistency matters more than perfection.","I can start again as many times as I need.","I am capable of creating the life I want.","No is a complete sentence.","I protect my peace without guilt.","I don't have to explain my boundaries.","I choose what I allow into my life.","I deserve relationships that feel safe and mutual.","I am doing the best I can with what I have.","I speak to myself with kindness.","I don't need to be perfect to be worthy.","I am allowed to rest without earning it.","I hold space for all parts of me."];
 function getDailyAffirmation(){return AFFIRMATIONS[Math.floor(Date.now()/(24*60*60*1000))%AFFIRMATIONS.length];}
@@ -2105,6 +2106,47 @@ function PodcastGuestSheet({user,onClose,onUpgrade}){
   </Sheet>);
 }
 
+// Monthly voice notes from Hallie (Off the Record). Hallie can post and remove them from here.
+function VoiceNotes({user,P}){
+  const isOTR=user.plan==="offtherecord"||user.plan==="premium"||user.email===ADMIN_EMAIL;
+  const [notes,setNotes]=useState([]);const [isAdmin,setIsAdmin]=useState(false);const [open,setOpen]=useState(false);
+  const [file,setFile]=useState(null);const [title,setTitle]=useState("");const [note,setNote]=useState("");const [status,setStatus]=useState("");
+  const call=(body)=>fetch("/api/voice-notes",{method:body?"POST":"GET",headers:{"Content-Type":"application/json",Authorization:`Bearer ${getToken()}`},body:body?JSON.stringify(body):undefined}).then(r=>r.json().then(d=>({ok:r.ok,d}))).catch(()=>({ok:false,d:{}}));
+  function load(){call().then(({ok,d})=>{if(ok&&Array.isArray(d.notes)){setNotes(d.notes);setIsAdmin(!!d.isAdmin);}});}
+  useEffect(()=>{if(isOTR)load();},[isOTR]);
+  async function post(){
+    if(!file||!title.trim())return;setStatus("Uploading...");
+    const u=await call({action:"upload_url",filename:file.name});
+    if(!u.ok){setStatus("Couldn't start the upload. Please try again.");return;}
+    try{const put=await fetch(u.d.uploadUrl,{method:"PUT",headers:{"Content-Type":file.type||"audio/mp4","x-upsert":"false"},body:file});if(!put.ok)throw new Error();}catch{setStatus("The upload didn't finish. Check your connection and try again.");return;}
+    const p=await call({action:"publish",path:u.d.path,title:title.trim(),note:note.trim()});
+    if(!p.ok){setStatus("Uploaded, but it didn't save. Please try again.");return;}
+    setStatus("Posted! 🎧");setFile(null);setTitle("");setNote("");setOpen(false);load();
+  }
+  async function remove(n){if(!window.confirm(`Delete "${n.title}"? Members won't be able to play it anymore.`))return;const d=await call({action:"delete",id:n.id});if(d.ok)setNotes(prev=>prev.filter(x=>x.id!==n.id));}
+  if(!isOTR||(!notes.length&&!isAdmin))return null;
+  const link={background:"none",border:"none",padding:0,color:P.text,fontSize:12,fontWeight:700,textDecoration:"underline",cursor:"pointer",fontFamily:"'Nunito',sans-serif"};
+  const input={width:"100%",boxSizing:"border-box",padding:"10px 12px",borderRadius:12,border:"1px solid rgba(200,137,90,0.3)",fontSize:16,fontFamily:"'Nunito',sans-serif",marginTop:8,background:"rgba(255,252,246,0.95)",color:"#3d2a1a"};
+  return(<div style={{marginTop:14,padding:"18px 20px",borderRadius:20,background:P.glass,border:`1px solid ${P.line}`,backdropFilter:"blur(14px)",WebkitBackdropFilter:"blur(14px)"}}>
+    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6}}><div style={{fontSize:10,letterSpacing:"2px",textTransform:"uppercase",color:P.sub,fontWeight:700}}>🎧 Voice notes from Hallie</div>{isAdmin&&<button onClick={()=>setOpen(o=>!o)} aria-expanded={open} style={link}>{open?"Cancel":"Post one"}</button>}</div>
+    {isAdmin&&open&&<div style={{marginBottom:10}}>
+      <label style={{fontSize:13,fontWeight:700,color:P.text}}>Audio file (a Voice Memo works)<input type="file" accept="audio/*,.m4a,.mp3" onChange={e=>setFile(e.target.files?.[0]||null)} style={{...input,fontSize:14}}/></label>
+      <input aria-label="Title" style={input} value={title} maxLength={120} onChange={e=>setTitle(e.target.value)} placeholder="Title, like: January check-in"/>
+      <textarea aria-label="Short note (optional)" style={{...input,minHeight:60,resize:"vertical"}} value={note} maxLength={1000} onChange={e=>setNote(e.target.value)} placeholder="A short note to go with it (optional)"/>
+      <button onClick={post} disabled={!file||!title.trim()||status==="Uploading..."} style={{marginTop:10,background:"#7a4a1e",color:"#fff",border:"none",borderRadius:20,padding:"10px 20px",fontWeight:700,fontSize:14,cursor:"pointer",opacity:!file||!title.trim()?0.5:1,fontFamily:"'Nunito',sans-serif"}}>{status==="Uploading..."?"Uploading...":"Post to Off the Record"}</button>
+    </div>}
+    {status&&status!=="Uploading..."&&<p role="status" style={{fontSize:13,color:P.text,margin:"4px 0 8px"}}>{status}</p>}
+    {!notes.length&&<p style={{fontSize:14,color:P.sub,margin:"6px 0 0"}}>No voice notes yet. Post your first one for Off the Record members.</p>}
+    {notes.map(n=>(<div key={n.id} style={{padding:"10px 0",borderTop:`1px solid ${P.line}`}}>
+      <div style={{fontFamily:"'Lora',serif",fontSize:16,fontWeight:600,color:P.text}}>{n.title}</div>
+      <div style={{fontSize:11,color:P.sub,marginBottom:6}}>{new Date(n.created_at).toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"})}</div>
+      {n.note&&<p style={{fontFamily:"'Lora',serif",fontSize:14,lineHeight:1.55,color:P.text,margin:"0 0 8px"}}>{n.note}</p>}
+      {n.url?<audio controls preload="none" src={n.url} style={{width:"100%"}}/>:<p style={{fontSize:13,color:P.sub}}>This one won't play right now. Try again later.</p>}
+      {isAdmin&&<button onClick={()=>remove(n)} style={{...link,color:"#a03a2a",marginTop:6}}>Delete</button>}
+    </div>))}
+  </div>);
+}
+
 // The newest podcast episode, from halliewho.com
 function LatestEpisode({P}){
   const [ep,setEp]=useState(null);
@@ -2166,6 +2208,7 @@ function HomeTab({user,onNavigate}){
           </button>))}
         </div>
         <DailyMessages user={user} P={P} onUpgrade={()=>onNavigate&&onNavigate("upgrade")}/>
+        <VoiceNotes user={user} P={P}/>
         <LatestEpisode P={P}/>
       </div>
       <div style={{flex:1,minHeight:180}}/>
