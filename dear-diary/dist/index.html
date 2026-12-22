@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+
+    <!-- ── PWA Meta Tags ── -->
+    <title>My Inner Mind</title>
+    <meta name="description" content="Your personal journaling & mindset app by Hallie. Reflect, grow, and connect." />
+    <meta name="theme-color" content="#c8895a" />
+    <link rel="manifest" href="data:application/json;base64,ewogICJuYW1lIjogIk15IElubmVyIE1pbmQiLAogICJzaG9ydF9uYW1lIjogIk15IElubmVyIE1pbmQiLAogICJkZXNjcmlwdGlvbiI6ICJZb3VyIHBlcnNvbmFsIGpvdXJuYWxpbmcgJiBtaW5kc2V0IGFwcCBieSBIYWxsaWUiLAogICJzdGFydF91cmwiOiAiLyIsCiAgImRpc3BsYXkiOiAic3RhbmRhbG9uZSIsCiAgIm9yaWVudGF0aW9uIjogInBvcnRyYWl0IiwKICAiYmFja2dyb3VuZF9jb2xvciI6ICIjZmRmNmVjIiwKICAidGhlbWVfY29sb3IiOiAiI2M4ODk1YSIsCiAgImljb25zIjogWwogICAgewogICAgICAic3JjIjogIi9pY29uLTE5Mi5wbmciLAogICAgICAic2l6ZXMiOiAiMTkyeDE5MiIsCiAgICAgICJ0eXBlIjogImltYWdlL3BuZyIsCiAgICAgICJwdXJwb3NlIjogImFueSBtYXNrYWJsZSIKICAgIH0sCiAgICB7CiAgICAgICJzcmMiOiAiL2ljb24tNTEyLnBuZyIsCiAgICAgICJzaXplcyI6ICI1MTJ4NTEyIiwKICAgICAgInR5cGUiOiAiaW1hZ2UvcG5nIiwKICAgICAgInB1cnBvc2UiOiAiYW55IG1hc2thYmxlIgogICAgfQogIF0sCiAgInNjcmVlbnNob3RzIjogWwogICAgewogICAgICAic3JjIjogIi9zY3JlZW5zaG90LW1vYmlsZS5wbmciLAogICAgICAic2l6ZXMiOiAiMzkweDg0NCIsCiAgICAgICJ0eXBlIjogImltYWdlL3BuZyIsCiAgICAgICJmb3JtX2ZhY3RvciI6ICJuYXJyb3ciCiAgICB9CiAgXSwKICAiY2F0ZWdvcmllcyI6IFsibGlmZXN0eWxlIiwgImhlYWx0aCIsICJwcm9kdWN0aXZpdHkiXSwKICAibGFuZyI6ICJlbi1VUyIKfQo=" />
+
+    <!-- ── Apple / iOS PWA Tags ── -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="My Inner Mind" />
+    <link rel="apple-touch-icon" href="/assets/icon-192-dbf5315f.png" />
+
+    <!-- ── Open Graph (for sharing links) ── -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="My Inner Mind" />
+    <meta property="og:description" content="Journal, reflect, and grow. A mindset app by Hallie." />
+    <meta property="og:image" content="/icon-512.png" />
+    <meta property="og:url" content="https://myinnermind.vercel.app" />
+
+    <!-- ── Favicon ── -->
+    <link rel="icon" type="image/png" sizes="32x32" href="/assets/icon-192-dbf5315f.png" />
+    <script 
+        async 
+        onload="nativelyOnLoad()" 
+        src="https://cdn.jsdelivr.net/npm/natively@2.20.0/natively-frontend.min.js">
+    </script>
+    <script>
+        function nativelyOnLoad() {
+            window.natively.setDebug(true);
+            console.log("✅ Natively SDK loaded successfully.");
+        }
+    </script>
+    <script type="module" crossorigin src="/assets/index-3da7ce68.js"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+    
+
+    <!-- ── Register Service Worker ── -->
+    <script>
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker
+            .register("/sw.js")
+            .then((reg) => console.log("SW registered:", reg.scope))
+            .catch((err) => console.log("SW failed:", err));
+        });
+      }
+    </script>
+  </body>
+</html>
