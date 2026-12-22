@@ -35,6 +35,18 @@ export function parseFeed(xml) {
 }
 
 export default async function handler(req, res) {
+  // ?latest=1: the newest episode from halliewho.com, for the Home card
+  if (String(req.query?.latest || new URL(req.url || "/", "http://x").searchParams.get("latest") || "") === "1") {
+    try {
+      const r = await fetch("https://halliewho.com/latest-episode.json", { headers: { Accept: "application/json" } });
+      if (!r.ok) return res.status(204).end();
+      const e = await r.json();
+      res.setHeader("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=86400");
+      return res.status(200).json({ title: e.title, date: e.date, desc: e.desc, question: e.question, url: e.url });
+    } catch {
+      return res.status(204).end();
+    }
+  }
   try {
     const r = await fetch(FEED, { headers: { "User-Agent": "MyInnerMind/1.0" } });
     if (!r.ok) throw new Error("feed " + r.status);

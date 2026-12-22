@@ -2150,7 +2150,7 @@ function VoiceNotes({user,P}){
 // The newest podcast episode, from halliewho.com
 function LatestEpisode({P}){
   const [ep,setEp]=useState(null);
-  useEffect(()=>{fetch("/api/latest-episode").then(r=>r.ok?r.json():null).then(d=>{if(d&&d.title)setEp(d);}).catch(()=>{});},[]);
+  useEffect(()=>{fetch("/api/podcast?latest=1").then(r=>r.ok?r.json():null).then(d=>{if(d&&d.title)setEp(d);}).catch(()=>{});},[]);
   if(!ep)return null;
   return(<div style={{marginTop:14,padding:"18px 20px",borderRadius:20,background:P.glass,border:`1px solid ${P.line}`,backdropFilter:"blur(14px)",WebkitBackdropFilter:"blur(14px)"}}>
     <div style={{fontSize:10,letterSpacing:"2px",textTransform:"uppercase",color:P.sub,fontWeight:700,marginBottom:8}}>🎙️ New on the podcast</div>
