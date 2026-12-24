@@ -212,6 +212,8 @@ useEffect(()=>{
 
       if(justUpgraded){
         window.history.replaceState({}, "", "/");
+        // Stripe can take a few seconds to confirm a web payment, so check again until the plan shows up
+        if(fresh.plan==="free"){let tries=0;const t=setInterval(async()=>{tries++;const r=await authCall("me").catch(()=>null);const u=r?.user;if(u&&u.plan!=="free"){store.set("myinnerminduser",u);setCurrentUser(u);clearInterval(t);}if(tries>=10)clearInterval(t);},3000);}
       }
     })
     .catch(e=>{
@@ -757,8 +759,11 @@ function UpgradeTab({currentPlan,user,onUpgradePlan}){
   useEffect(()=>{sbGet("communities","order=name.asc").then(d=>{if(!Array.isArray(d))return;const m={};d.forEach(c=>{(m[c.min_tier]||=[]).push(c.name);});setRooms({community:m.community,offtherecord:m.premium});});},[]);
   const rank={free:0,community:1,offtherecord:2};
 
+  // On the web, payments go through Stripe; in the iPhone app, through Apple
+  async function webCall(body){try{const r=await fetch("/api/create-checkout-session",{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${getToken()}`},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));return r.ok&&d.url?d.url:null;}catch{return null;}}
   async function handlePurchase(planKey){
     setPurchasing(planKey);setMsg("");
+    if(!inApp){const url=await webCall({action:"checkout",plan:planKey});if(url){window.location.href=url;return;}setMsg("Checkout didn't open. Please try again, or email hello@halliewho.com.");setPurchasing(null);return;}
     await rcLogin(user.email,user.email);
     const pkgId=planKey==="community"?"community2":"offtherecord2";
     const result=await rcPurchase(pkgId);
@@ -773,7 +778,7 @@ function UpgradeTab({currentPlan,user,onUpgradePlan}){
   }
 
   async function handleRestore(){
-    if(!inApp){setMsg("Visit halliewho.com to manage your subscription.");return;}
+    if(!inApp){if(!user.stripe_customer_id){setMsg("If you subscribed in the iPhone app, manage it in your iPhone Settings: tap your name, then Subscriptions.");return;}setRestoring(true);const url=await webCall({action:"portal"});if(url){window.location.href=url;return;}setRestoring(false);setMsg("That didn't open. Please try again.");return;}
     setRestoring(true);setMsg("");
     await rcLogin(user.email,user.email);
     const result=await rcRestore();
@@ -822,7 +827,7 @@ function UpgradeTab({currentPlan,user,onUpgradePlan}){
         <h3 style={{fontFamily:"'Lora',serif",fontSize:20,fontWeight:600,color:"#5a2e0e",margin:"0 0 10px"}}>Good to know</h3>
         {[["Can I stay on Free?","Yes, for as long as you want."],["If I cancel, do I lose my journal?","No. Your entries stay. You'd go back to 30 new entries a month."],["Is my journal private?","Yes. Your entries are private unless you choose to share something."]].map(([q,a])=><div key={q} style={{marginBottom:12}}><div style={{fontSize:14,fontWeight:700,color:"#5a2e0e"}}>{q}</div><div style={{fontSize:14,color:"#8a6040",lineHeight:1.5}}>{a}</div></div>)}
       </section>
-      {<button onClick={handleRestore} disabled={restoring} style={{...S.ghostBtn,width:"100%",textAlign:"center",opacity:restoring?0.6:1}}>{restoring?"Restoring...":"Restore Purchases"}</button>}
+      {<button onClick={handleRestore} disabled={restoring} style={{...S.ghostBtn,width:"100%",textAlign:"center",opacity:restoring?0.6:1}}>{restoring?(inApp?"Restoring...":"Opening..."):(inApp?"Restore Purchases":"Manage my subscription")}</button>}
       <div style={{textAlign:"center",fontSize:12,color:"#b08060",lineHeight:1.6}}>
         Subscriptions auto-renew. Cancel anytime in Settings → Apple ID → Subscriptions.
       </div>
