@@ -37,14 +37,14 @@ export default async function handler(req, res) {
   if (body.action === "portal") {
     if (!user.stripe_customer_id) return res.status(404).json({ error: "no_web_subscription" });
     const p = await stripe("billing_portal/sessions", { customer: user.stripe_customer_id, return_url: `${origin}/` });
-    return p.ok ? res.status(200).json({ url: p.data.url }) : res.status(500).json({ error: "portal_failed" });
+    return p.ok ? res.status(200).json({ url: p.data.url }) : res.status(500).json({ error: "portal_failed", detail: p.data?.error?.message });
   }
 
   const plan = body.plan;
   if (!PRICE_KEYS[plan]) return res.status(400).json({ error: "unknown_plan" });
   const prices = await stripe("prices", { "lookup_keys[]": PRICE_KEYS[plan], active: "true" }, "GET");
   const price = prices.data?.data?.[0];
-  if (!price) return res.status(500).json({ error: "price_missing" });
+  if (!price) return res.status(500).json({ error: "price_missing", detail: prices.data?.error?.message || "No price with that lookup key in this Stripe account" });
 
   const params = {
     mode: "subscription",
@@ -62,5 +62,5 @@ export default async function handler(req, res) {
   if (user.stripe_customer_id) params.customer = user.stripe_customer_id;
   else params.customer_email = email;
   const s = await stripe("checkout/sessions", params);
-  return s.ok && s.data.url ? res.status(200).json({ url: s.data.url }) : res.status(500).json({ error: "checkout_failed" });
+  return s.ok && s.data.url ? res.status(200).json({ url: s.data.url }) : res.status(500).json({ error: "checkout_failed", detail: s.data?.error?.message });
 }

@@ -760,7 +760,8 @@ function UpgradeTab({currentPlan,user,onUpgradePlan}){
   const rank={free:0,community:1,offtherecord:2};
 
   // On the web, payments go through Stripe; in the iPhone app, through Apple
-  async function webCall(body){try{const r=await fetch("/api/create-checkout-session",{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${getToken()}`},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));return r.ok&&d.url?d.url:null;}catch{return null;}}
+  const [webErr,setWebErr]=useState("");
+  async function webCall(body){setWebErr("");const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),20000);try{const r=await fetch("/api/create-checkout-session",{method:"POST",signal:ctl.signal,headers:{"Content-Type":"application/json",Authorization:`Bearer ${getToken()}`},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(r.ok&&d.url)return d.url;setWebErr(`${r.status} ${d.error||""} ${d.detail||""}`.trim());return null;}catch(e){setWebErr(e?.name==="AbortError"?"timed out":"network "+(e?.message||""));return null;}finally{clearTimeout(timer);}}
   async function handlePurchase(planKey){
     setPurchasing(planKey);setMsg("");
     if(!inApp){const url=await webCall({action:"checkout",plan:planKey});if(url){window.location.href=url;return;}setMsg("Checkout didn't open. Please try again, or email hello@halliewho.com.");setPurchasing(null);return;}
@@ -798,7 +799,7 @@ function UpgradeTab({currentPlan,user,onUpgradePlan}){
         <h2 style={{fontFamily:"'Lora',serif",fontSize:28,color:"#5a2e0e",marginBottom:10,fontWeight:600}}>Choose your plan</h2>
         <p style={{fontFamily:"'Lora',serif",fontSize:15,color:"#9a7050",fontStyle:"italic",lineHeight:1.75,maxWidth:380,margin:"0 auto"}}>Start free. Upgrade only if you want more room or more support.</p>
       </div>
-      {msg&&<div style={{background:"rgba(100,170,100,0.1)",border:"1px solid rgba(100,170,100,0.3)",borderRadius:16,padding:"14px 20px",textAlign:"center",fontSize:14,color:"#3a8050",fontFamily:"'Lora',serif",fontStyle:"italic"}}>{msg}</div>}
+      {webErr&&<p style={{fontSize:12,color:"#9a5040",textAlign:"center",margin:0}}>Error code: {webErr}</p>}{msg&&<div style={{background:"rgba(100,170,100,0.1)",border:"1px solid rgba(100,170,100,0.3)",borderRadius:16,padding:"14px 20px",textAlign:"center",fontSize:14,color:"#3a8050",fontFamily:"'Lora',serif",fontStyle:"italic"}}>{msg}</div>}
       <div style={{display:"flex",flexDirection:"column",gap:18}}>
         {Object.entries(PLANS).map(([key,p])=>{const current=currentPlan===key;const included=rank[currentPlan]>rank[key];return(
           <section key={key} aria-label={`${p.name} plan`} style={{background:"rgba(255,252,246,0.97)",border:`2px solid ${current?p.color:"rgba(200,137,90,0.18)"}`,borderRadius:20,padding:"22px",position:"relative"}}>
