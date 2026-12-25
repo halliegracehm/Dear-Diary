@@ -7,7 +7,9 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 const ADMIN_EMAIL = "halliegracehm@gmail.com";
 const RC_API_KEY = "appl_fzxjgNhvORlWaNPqmUTHtIaVytR";
 
-function isNativeApp(){return typeof window!=="undefined"&&typeof window.NativelyPurchases!=="undefined";}
+// True only inside the real iPhone or Android app. The Natively helper loads in browsers too,
+// so its presence alone is not enough: the app adds "Natively/iOS" or "Natively/Android" to its user agent.
+function isNativeApp(){if(typeof window==="undefined"||typeof window.NativelyPurchases==="undefined")return false;const ua=(window.navigator&&window.navigator.userAgent)||"";return typeof window.$agent!=="undefined"||/Natively\/(iOS|Android)/.test(ua);}
 async function rcLogin(u,e){return new Promise(r=>{if(!isNativeApp()){r({status:"FAILED"});return;}try{new window.NativelyPurchases().login(u,e,r);}catch(err){r({status:"FAILED"});}});}
 async function rcPurchase(p){return new Promise(r=>{if(!isNativeApp()){r({status:"FAILED"});return;}try{new window.NativelyPurchases().purchasePackage(p,r);}catch(e){r({status:"FAILED"});}});}
 async function rcRestore(){return new Promise(r=>{if(!isNativeApp()){r({status:"FAILED"});return;}try{new window.NativelyPurchases().restore(r);}catch(e){r({status:"FAILED"});}});}
