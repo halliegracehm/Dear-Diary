@@ -117,7 +117,7 @@ const TAG_COLORS={personal:"#c8895a",work:"#7a8c6e",gratitude:"#c4956a",dreams:"
 import { DAILY_TOPICS, todaysMessage } from "./dailyMessages.js";
 const PLANS={
   free:{name:"Free",price:"$0",per:"",color:"#7a8c6e",tag:"A place to write and let things out.",features:["30 journal entries a month","The Confession Booth, with anonymous posts and replies","Daily and weekly writing prompts","Breathwork, calming sounds, and 3 guided meditations","Mood check-ins, trackers, and all challenges","The topic rooms: Healing & Growth, Goals & Career, and Parenthood","Download your whole journal to keep","Ask Hallie: send her a private note"]},
-  community:{name:"Community",price:"$6.99",per:"/month",color:"#b8733f",tag:"For growing on your own.",plus:"Everything in Free, plus:",features:["Unlimited journal entries","A daily message on the topics you pick: affirmations, Bible verses, business and career, or parenthood","Warm Reflections on your entries, 5 a month","Start your own private circles for friends and family"]},
+  community:{name:"Community",price:"$6.99",per:"/month",color:"#b8733f",tag:"For growing on your own.",plus:"Everything in Free, plus:",features:["Unlimited journal entries","A daily message on the topics you pick: relationships and boundaries, Bible verses, business and career, or parenthood","Warm Reflections on your entries, 5 a month","Start your own private circles for friends and family"]},
   offtherecord:{name:"Off the Record",price:"$12.99",per:"/month",color:"#7a4a1e",tag:"For growing with Hallie.",plus:"Everything in Community, plus:",features:["Unlimited Warm Reflections","A monthly voice note from Hallie",
 "Ask to be a guest on the My Inner Mind podcast","The Off the Record room, where Hallie hangs out",]},
 };
@@ -2081,13 +2081,13 @@ function ProfileMenu({user,theme,T,onLogout,onTheme,onUpgradeTab,onAccountTab,on
 function DailyMessages({user,P,onUpgrade}){
   const paid=user.plan==="community"||user.plan==="offtherecord"||user.plan==="premium";
   const key=`mim_daily_topics_${user.email}`;
-  const [topics,setTopics]=useState(()=>{try{const t=JSON.parse(localStorage.getItem(key));if(Array.isArray(t)&&t.length)return t;}catch{}return["affirmations"];});
+  const [topics,setTopics]=useState(()=>{try{const t=JSON.parse(localStorage.getItem(key));const ok=Array.isArray(t)?t.filter(k=>DAILY_TOPICS.some(d=>d.key===k)):[];if(ok.length)return ok;}catch{}return["relationships"];});
   const [picking,setPicking]=useState(false);
   function toggle(k){setTopics(prev=>{const next=prev.includes(k)?(prev.length>1?prev.filter(x=>x!==k):prev):[...prev,k];try{localStorage.setItem(key,JSON.stringify(next));}catch{}return next;});}
   const card={textAlign:"left"};
   const label={fontSize:10,letterSpacing:"2px",textTransform:"uppercase",color:P.sub,fontWeight:700};
   const link={background:"none",border:"none",padding:0,color:P.text,fontSize:12,fontWeight:700,textDecoration:"underline",cursor:"pointer",fontFamily:"'Nunito',sans-serif"};
-  if(!paid)return(<div style={card}><div style={{...label,marginBottom:8}}>From Hallie, every day</div><p style={{fontFamily:"'Lora',serif",fontSize:15,lineHeight:1.55,color:P.text,margin:"0 0 10px"}}>Get a daily message on the topics you pick: affirmations, Bible verses, business and career, or parenthood.</p><button onClick={onUpgrade} style={link}>See the Community plan</button></div>);
+  if(!paid)return(<div style={card}><div style={{...label,marginBottom:8}}>From Hallie, every day</div><p style={{fontFamily:"'Lora',serif",fontSize:15,lineHeight:1.55,color:P.text,margin:"0 0 10px"}}>Get a daily message on the topics you pick: relationships and boundaries, Bible verses, business and career, or parenthood.</p><button onClick={onUpgrade} style={link}>See the Community plan</button></div>);
   return(<div style={card}>
     <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6}}><div style={label}>Your daily messages</div><button onClick={()=>setPicking(p=>!p)} aria-expanded={picking} style={link}>{picking?"Done":"Choose topics"}</button></div>
     {picking&&<div style={{display:"flex",flexWrap:"wrap",gap:8,margin:"8px 0 6px"}}>{DAILY_TOPICS.map(t=>{const on=topics.includes(t.key);return(<button key={t.key} aria-pressed={on} onClick={()=>toggle(t.key)} style={{padding:"7px 12px",borderRadius:20,border:`1px solid ${P.line}`,background:on?P.text:"transparent",color:on?(P.stars?"#2b2443":"#fffaf5"):P.text,fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"'Nunito',sans-serif"}}>{t.emoji} {t.label}</button>);})}</div>}
