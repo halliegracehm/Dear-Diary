@@ -765,8 +765,12 @@ function UpgradeTab({currentPlan,user,onUpgradePlan}){
   // On the web, payments go through Stripe; in the iPhone app, through Apple
   const [webErr,setWebErr]=useState("");
   async function webCall(body){setWebErr("");const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),20000);try{const r=await fetch("/api/create-checkout-session",{method:"POST",signal:ctl.signal,headers:{"Content-Type":"application/json",Authorization:`Bearer ${getToken()}`},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(r.ok&&d.url)return d.url;setWebErr(`${r.status} ${d.error||""} ${d.detail||""}`.trim());return null;}catch(e){setWebErr(e?.name==="AbortError"?"timed out":"network "+(e?.message||""));return null;}finally{clearTimeout(timer);}}
+  // Web payments (Stripe) are paused: on the website, upgrades happen in the app. Set to true to switch Stripe back on.
+  const WEB_PAYMENTS=false;
+  const APP_STORE_URL="https://apps.apple.com/app/id6765990800";
   async function handlePurchase(planKey){
     setPurchasing(planKey);setMsg("");
+    if(!inApp&&!WEB_PAYMENTS){window.open(APP_STORE_URL,"_blank","noopener");setPurchasing(null);return;}
     if(!inApp){const url=await webCall({action:"checkout",plan:planKey});if(url){window.location.href=url;return;}setMsg("Checkout didn't open. Please try again, or email hello@halliewho.com.");setPurchasing(null);return;}
     await rcLogin(user.email,user.email);
     const pkgId=planKey==="community"?"community2":"offtherecord2";
@@ -800,7 +804,7 @@ function UpgradeTab({currentPlan,user,onUpgradePlan}){
       <div style={{textAlign:"center",padding:"24px 0 8px"}}>
         <div style={{fontSize:48,marginBottom:12}}>🌿</div>
         <h2 style={{fontFamily:"'Lora',serif",fontSize:28,color:"#5a2e0e",marginBottom:10,fontWeight:600}}>Choose your plan</h2>
-        <p style={{fontFamily:"'Lora',serif",fontSize:15,color:"#9a7050",fontStyle:"italic",lineHeight:1.75,maxWidth:380,margin:"0 auto"}}>Start free. Upgrade only if you want more room or more support.</p>
+        <p style={{fontFamily:"'Lora',serif",fontSize:15,color:"#9a7050",fontStyle:"italic",lineHeight:1.75,maxWidth:380,margin:"0 auto"}}>Start free. Upgrade only if you want more room or more support.</p>{!inApp&&!WEB_PAYMENTS&&<p style={{fontSize:13,color:"#7a5030",textAlign:"center",margin:"10px 0 0",lineHeight:1.5}}>To upgrade, download My Inner Mind on your iPhone. Your account and journal come with you. <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" style={{color:"#7a4a1e",fontWeight:700}}>Get it on the App Store</a></p>}
       </div>
       {webErr&&<p style={{fontSize:12,color:"#9a5040",textAlign:"center",margin:0}}>Error code: {webErr}</p>}{msg&&<div style={{background:"rgba(100,170,100,0.1)",border:"1px solid rgba(100,170,100,0.3)",borderRadius:16,padding:"14px 20px",textAlign:"center",fontSize:14,color:"#3a8050",fontFamily:"'Lora',serif",fontStyle:"italic"}}>{msg}</div>}
       <div style={{display:"flex",flexDirection:"column",gap:18}}>
@@ -813,7 +817,7 @@ function UpgradeTab({currentPlan,user,onUpgradePlan}){
             <ul style={{listStyle:"none",padding:0,margin:0,display:"flex",flexDirection:"column",gap:9}}>{p.features.map(f=><li key={f} style={{fontSize:14,lineHeight:1.45,color:"#6a4020",display:"flex",gap:9}}><span aria-hidden="true" style={{color:p.color,fontWeight:800,flexShrink:0}}>✓</span><span>{f}{/rooms$/.test(f)&&rooms[key]?.length?<span style={{display:"block",fontSize:12.5,color:"#9a7050"}}>{rooms[key].join(", ")}</span>:null}</span></li>)}</ul>
             {!current&&!included&&key!=="free"&&(
               <button onClick={()=>handlePurchase(key)} disabled={!!purchasing} style={{...S.saveBtn,width:"100%",marginTop:18,background:p.color,opacity:purchasing===key?0.6:1}}>
-                {purchasing===key?"Opening...":`Choose ${p.name}`}
+                {purchasing===key?"Opening...":(!inApp&&!WEB_PAYMENTS?`Get the app for ${p.name}`:`Choose ${p.name}`)}
               </button>
             )}
             {included&&<p style={{fontSize:13,color:"#8a6040",margin:"14px 0 0"}}>Included in your plan.</p>}
