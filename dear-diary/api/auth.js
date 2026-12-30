@@ -1,8 +1,29 @@
 import crypto from "crypto";
 import {
   config, sb, getUser, publicUser, signToken, sessionEmail, hashPassword, checkPassword,
-  revenueCatPlan, readBody,
+  revenueCatPlan, readBody, ADMIN_EMAIL,
 } from "./_lib.js";
+import { PRIVATE_FIELDS, privacyOn, isSealed, sealRow } from "./_private.js";
+
+// Scrambles writing saved before privacy was switched on, 200 rows at a time. Safe to run again.
+async function sealOlder(table, after) {
+  const fields = PRIVATE_FIELDS[table];
+  const extra = table === "entries" ? ",submit_to_feature,updated_at" : "";
+  const r = await sb(`${table}?select=id,user_email,${fields.join(",")}${extra}&order=id.asc&limit=200${after ? `&id=gt.${encodeURIComponent(after)}` : ""}`);
+  if (!r.ok || !Array.isArray(r.data)) throw new Error(`couldn't read ${table}`);
+  let sealed = 0, failed = 0;
+  for (const row of r.data) {
+    const next = sealRow(table, row, row.user_email);
+    const patch = {};
+    for (const f of fields) if (next[f] !== row[f] && !isSealed(row[f])) patch[f] = next[f];
+    if (!Object.keys(patch).length) continue;
+    // Skip an entry its owner has just edited; that save was already scrambled
+    const guard = table === "entries" ? `&updated_at=${row.updated_at == null ? "is.null" : `eq.${encodeURIComponent(row.updated_at)}`}` : "";
+    const w = await sb(`${table}?id=eq.${encodeURIComponent(row.id)}${guard}`, { method: "PATCH", body: patch, prefer: "return=minimal" });
+    if (w.ok) sealed++; else failed++;
+  }
+  return { sealed, failed, next: r.data.length === 200 ? r.data[r.data.length - 1].id : null };
+}
 
 const RESET_MAX_ATTEMPTS = 5;
 
@@ -137,6 +158,14 @@ export default async function handler(req, res) {
       const user = await getUser(email);
       if (!user) return res.status(401).json({ error: "signed_out" });
       return res.status(200).json({ user: publicUser(user) });
+    }
+
+    if (action === "privacy_status" || action === "seal_older") {
+      if (email !== ADMIN_EMAIL) return res.status(403).json({ error: "forbidden" });
+      if (action === "privacy_status") return res.status(200).json({ on: privacyOn(), tables: Object.keys(PRIVATE_FIELDS) });
+      if (!privacyOn()) return res.status(409).json({ error: "Privacy isn't switched on yet." });
+      if (!Object.hasOwn(PRIVATE_FIELDS, String(body.table))) return res.status(400).json({ error: "bad table" });
+      return res.status(200).json(await sealOlder(body.table, body.after));
     }
 
     if (action === "sync_plan") {

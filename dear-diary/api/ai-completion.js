@@ -3,6 +3,7 @@
 // the instructions to the AI are written here, so nobody can use this as a free AI service.
 // Insight: Off the Record unlimited, Community 5 a month, Free none.
 import { sb, sessionEmail, getUser, readBody, ADMIN_EMAIL } from "./_lib.js";
+import { openRow } from "./_private.js";
 
 const COMMUNITY_MONTHLY = 5;
 const enc = encodeURIComponent;
@@ -47,7 +48,7 @@ export default async function handler(req, res) {
   }
 
   const e = await sb(`entries?id=eq.${enc(String(body.entryId || ""))}&user_email=eq.${enc(me)}&select=title,content,mood`);
-  const entry = Array.isArray(e.data) ? e.data[0] : null;
+  const entry = Array.isArray(e.data) && e.data[0] ? openRow("entries", e.data[0], me) : null;
   if (!entry) return res.status(404).json({ error: "entry_not_found" });
   let mood = entry.mood;
   try { if (typeof mood === "string" && mood.startsWith("{")) mood = JSON.parse(mood); } catch {}

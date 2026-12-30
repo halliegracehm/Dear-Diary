@@ -1,6 +1,7 @@
 // Every database read/write from the app goes through here.
 // The caller's identity comes from a signed session token, never from the request itself.
 import { config, sb, sessionEmail, publicUser, opaqueId, anonId, readBody, ADMIN_EMAIL } from "./_lib.js";
+import { sealRow, openRows } from "./_private.js";
 
 // Private tables: each row belongs to one person, identified by this column.
 const OWNED = {
@@ -117,7 +118,7 @@ export default async function handler(req, res) {
       if (!["GET", "POST", "PATCH", "DELETE"].includes(M)) return res.status(405).json({ error: "method" });
 
       if (M === "POST") {
-        const list = rows(body || {}).map((r) => ({ ...r, [owner]: me }));
+        const list = rows(body || {}).map((r) => sealRow(table, { ...r, [owner]: me }, me));
         // Upserts must not take over a row that belongs to someone else
         const ids = list.map((r) => r.id).filter((x) => x !== undefined && x !== null);
         if (ids.length && String(prefer || "").includes("merge-duplicates")) {
@@ -126,15 +127,15 @@ export default async function handler(req, res) {
           if (Array.isArray(existing.data) && existing.data.some((r) => r[owner] !== me)) return res.status(403).json({ error: "forbidden" });
         }
         const r = await sb(`${table}${buildQuery(params)}`, { method: "POST", body: Array.isArray(body) ? list : list[0], prefer });
-        return res.status(r.status).json(r.data);
+        return res.status(r.status).json(openRows(table, r.data, me));
       }
 
       params.delete(owner);
       params.append(owner, `eq.${me}`);
       let patch = body;
-      if (M === "PATCH") { patch = { ...(body || {}) }; delete patch[owner]; }
+      if (M === "PATCH") { patch = sealRow(table, { ...(body || {}) }, me); delete patch[owner]; }
       const r = await sb(`${table}${buildQuery(params)}`, { method: M, body: M === "PATCH" ? patch : undefined, prefer });
-      let out = r.data;
+      let out = openRows(table, r.data, me);
       if (table === "blocked_users") out = hideMember(out, "blocked_id", me, false);
       return res.status(r.status).json(out);
     }
