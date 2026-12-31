@@ -613,6 +613,7 @@ function JournalApp({user,onLogout,onUpgradePlan,pwaPrompt,onPwaInstalled}){
   useEffect(()=>{const handler=(e)=>{if(e.detail==="admin"&&isAdmin)setTab("admin");};window.addEventListener("hallie-nav",handler);return()=>window.removeEventListener("hallie-nav",handler);},[isAdmin]);
 
   const [sheet,setSheet]=useState(null); // "support" | "setitdown"
+  const [openBooth,setOpenBooth]=useState(false); // Home's Confession Booth card opens the room itself, not the community list
   const [toast,setToast]=useState("");
   // Ambient sound lives at the app level so it keeps playing on every tab
   useEffect(()=>{if(pendingChallenge){try{sessionStorage.removeItem("mim_pending_challenge");}catch{}if(window.location.pathname.startsWith("/c/"))window.history.replaceState({},"","/");}},[]);
@@ -623,7 +624,7 @@ function JournalApp({user,onLogout,onUpgradePlan,pwaPrompt,onPwaInstalled}){
   useEffect(()=>{const el=document.querySelector(`.mim-tabs [data-tab="${tab}"]`);if(el&&el.scrollIntoView)el.scrollIntoView({behavior:"smooth",inline:"nearest",block:"nearest"});},[tab]);
 
   function handleTabChange(newTab){
-    setTab(newTab);setView("list");
+    setOpenBooth(false);setTab(newTab);setView("list");
   }
 
   useEffect(()=>{
@@ -669,7 +670,7 @@ function JournalApp({user,onLogout,onUpgradePlan,pwaPrompt,onPwaInstalled}){
             </div>
           </div>
           <TabScroller>
-           {[["home","🌙"],["journal","📖"],["nest","🪺"],["grove","🌲"],["journey","🥾"],["challenges","⛰️"],["letters","📫"],["community","🏕️"]].map(([t,icon])=>(
+           {[["home","🌙"],["journal","📖"],["community","🏕️"],["nest","🪺"],["grove","🌲"],["journey","🥾"],["challenges","⛰️"],["letters","📫"]].map(([t,icon])=>(
               <button key={t} data-tab={t} onClick={()=>handleTabChange(t)} style={{...S.navBtn,...(tab===t?S.navBtnActive:{}),border:tab===t?"1px solid rgba(200,137,90,0.3)":"1px solid transparent",padding:"6px 0",width:68,minWidth:68,flex:"0 0 68px",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:3,scrollSnapAlign:"start",whiteSpace:"nowrap"}}>
                 <span style={{fontSize:18,lineHeight:1}}>{icon}</span><span style={{fontSize:10,lineHeight:1.1,textTransform:"capitalize",fontWeight:tab===t?700:500}}>{t}</span>
               </button>
@@ -738,8 +739,8 @@ function JournalApp({user,onLogout,onUpgradePlan,pwaPrompt,onPwaInstalled}){
         {tab==="journey"&&<JourneyTab entries={entries} user={user}/>}
         {tab==="letters"&&<LettersTab user={user}/>}
         {tab==="challenges"&&<ChallengesTab openId={pendingChallenge} entries={entries} user={user} onWrite={(prefill)=>{handleTabChange("journal");startNew(prefill);}}/>}
-        {tab==="community"&&<CommunitiesTab user={user} userTier={user.plan} joinCode={pendingCircle} onAskHallie={()=>setSheet("ask")} onGuest={()=>setSheet("guest")} onSupport={()=>setSheet("support")} onUpgrade={()=>handleTabChange("upgrade")}/>}{tab==="grove"&&<GroveTab user={user}/>}
-        {tab==="home"&&<HomeTab user={user} onNavigate={(go)=>{if(go==="write"){handleTabChange("journal");startNew();}else if(go==="setitdown"||go==="ask"){setSheet(go);}else handleTabChange(go);}}/>}
+        {tab==="community"&&<CommunitiesTab user={user} userTier={user.plan} joinCode={pendingCircle} openBooth={openBooth} onBoothOpened={()=>setOpenBooth(false)} onAskHallie={()=>setSheet("ask")} onGuest={()=>setSheet("guest")} onSupport={()=>setSheet("support")} onUpgrade={()=>handleTabChange("upgrade")}/>}{tab==="grove"&&<GroveTab user={user}/>}
+        {tab==="home"&&<HomeTab user={user} onNavigate={(go)=>{if(go==="write"){handleTabChange("journal");startNew();}else if(go==="setitdown"||go==="ask"){setSheet(go);}else if(go==="booth"){handleTabChange("community");setOpenBooth(true);window.scrollTo(0,0);}else handleTabChange(go);}}/>}
       </main>
       {ambientPlaying&&(()=>{const s=AMBIENT_SOUNDS.find(x=>x.id===ambientPlaying);return(<div style={{position:"fixed",left:"50%",transform:"translateX(-50%)",bottom:"calc(16px + env(safe-area-inset-bottom))",zIndex:200,display:"flex",alignItems:"center",gap:10,padding:"8px 8px 8px 14px",background:"rgba(255,252,246,0.97)",border:"1px solid rgba(91,143,168,0.35)",borderRadius:30,boxShadow:"0 6px 24px rgba(90,46,14,0.15)",backdropFilter:"blur(10px)",fontFamily:"'Nunito',sans-serif"}}><button onClick={()=>handleTabChange("nest")} style={{background:"none",border:"none",display:"flex",alignItems:"center",gap:8,cursor:"pointer",padding:0}}><span style={{fontSize:18}}>{s?.icon||"🎵"}</span><span style={{fontSize:12,fontWeight:700,color:"#5b8fa8",whiteSpace:"nowrap"}}>{s?.name||"Ambient sound"}</span></button><button onClick={stopAmbient} aria-label="Stop sound" style={{width:30,height:30,borderRadius:"50%",border:"none",background:"rgba(91,143,168,0.15)",color:"#5b8fa8",fontSize:12,fontWeight:800,cursor:"pointer"}}>■</button></div>);})()}
       {sheet==="support"&&<SupportSheet onClose={()=>setSheet(null)} onBreathe={()=>{setSheet(null);handleTabChange("nest");}} onSetItDown={()=>setSheet("setitdown")}/>}
@@ -976,7 +977,7 @@ function PostReplies({post,replies,userKey,canReply,color,onAdded,onRemoved,onRe
   </div>);
 }
 
-function CommunitiesTab({user,userTier="free",onUpgrade,onAskHallie,onGuest,onSupport,joinCode}){
+function CommunitiesTab({user,userTier="free",onUpgrade,onAskHallie,onGuest,onSupport,joinCode,openBooth,onBoothOpened}){
   const [replies,setReplies]=useState({});const [okToRead,setOkToRead]=useState(false);
   const [communities,setCommunities]=useState([]);const [activeCommunity,setActiveCommunity]=useState(null);const [posts,setPosts]=useState([]);const [newPost,setNewPost]=useState("");const [selectedMood,setSelectedMood]=useState(null);const [isPromptMode,setIsPromptMode]=useState(false);const [loading,setLoading]=useState(true);const [postsLoading,setPostsLoading]=useState(false);const [submitting,setSubmitting]=useState(false);const [reactions,setReactions]=useState({});const [myReactions,setMyReactions]=useState({});const [isMember,setIsMember]=useState({});const [view,setView]=useState("list");const [isAnon,setIsAnon]=useState(false);const [submitToMonth,setSubmitToMonth]=useState(false);const [communityView,setCommunityView]=useState("feed");
 const userTierLevel=COMMUNITY_TIER_ORDER[userTier]??0;const userKey=user?.email||null;
@@ -988,6 +989,7 @@ const userTierLevel=COMMUNITY_TIER_ORDER[userTier]??0;const userKey=user?.email|
   async function blockUser(blockedUserId){if(!userKey||blockedUserId===userKey)return;await sbInsert("blocked_users",{blocker_id:userKey,blocked_id:blockedUserId});setBlockedIds(prev=>[...prev,blockedUserId]);setPosts(prev=>prev.filter(p=>p.user_id!==blockedUserId));setReplies(prev=>Object.fromEntries(Object.entries(prev).map(([k,l])=>[k,l.filter(r=>r.user_id!==blockedUserId)])));alert("User blocked. Their posts won't appear for you anymore.");}
 
   useEffect(()=>{loadCommunities();},[]);
+  useEffect(()=>{if(!openBooth||loading)return;const booth=communities.find(c=>c.slug===BOOTH_SLUG);if(booth){setActiveCommunity(booth);setView("community");}onBoothOpened&&onBoothOpened();},[openBooth,loading]);
   const isBooth=activeCommunity?.slug===BOOTH_SLUG;const roomPrompt=isBooth?getBoothPrompt():DAILY_PROMPTS[activeCommunity?.slug];
   useEffect(()=>{setIsAnon(activeCommunity?.slug===BOOTH_SLUG);setIsPromptMode(false);setNewPost("");},[activeCommunity]);
   useEffect(()=>{if(activeCommunity){loadPosts(activeCommunity.id);checkMembership(activeCommunity.id);}},[activeCommunity]);
@@ -1005,6 +1007,7 @@ if(BANNED_WORDS.test(newPost)){alert("Your post contains language that isn't all
   function timeAgo(d){const diff=Date.now()-new Date(d).getTime(),mins=Math.floor(diff/60000);if(mins<1)return"just now";if(mins<60)return`${mins}m ago`;const hrs=Math.floor(mins/60);if(hrs<24)return`${hrs}h ago`;return`${Math.floor(hrs/24)}d ago`;}
 
   if(openCircle)return <CircleView circle={openCircle.circle} isNew={openCircle.isNew} onBack={()=>setOpenCircle(null)}/>;
+  if(openBooth)return <div style={{textAlign:"center",padding:"60px 20px",color:"#b08060",fontStyle:"italic",fontFamily:"'Lora',serif"}}>Opening The Confession Booth...</div>;
   if(view==="list"){
     const grouped={free:communities.filter(c=>c.min_tier==="free"),community:communities.filter(c=>c.min_tier==="community"),premium:communities.filter(c=>c.min_tier==="premium")};
     return(<div style={{fontFamily:"'Nunito',sans-serif"}}><div style={{padding:"0 0 16px"}}><CommunityScene/>
@@ -1053,7 +1056,7 @@ function TabScroller({children}){
   const arrow=(dir,show)=>(<button type="button" aria-label={dir<0?"Show previous tabs":"Show more tabs"} onClick={()=>scrollBy(dir)} tabIndex={show?0:-1} style={{position:"absolute",top:"50%",[dir<0?"left":"right"]:-10,transform:"translateY(-50%)",width:28,height:28,borderRadius:"50%",border:"1px solid rgba(200,137,90,0.35)",background:"rgba(255,252,246,0.97)",boxShadow:"0 2px 8px rgba(122,74,30,0.18)",color:"#7a4a1e",fontSize:15,fontWeight:800,lineHeight:1,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",padding:0,zIndex:2,opacity:show?1:0,pointerEvents:show?"auto":"none",transition:"opacity 0.25s",animation:dir>0&&show&&nudge?"mimNudge 1.1s ease-in-out 3":"none"}}>{dir<0?"‹":"›"}</button>);
   return(<div style={{position:"relative",width:"100%"}}>
     <style>{`@keyframes mimNudge{0%,100%{transform:translateY(-50%) translateX(0)}50%{transform:translateY(-50%) translateX(4px)}}`}</style>
-    <nav ref={ref} className="mim-tabs" onScroll={()=>{update();setNudge(false);}} style={{display:"flex",gap:6,width:"calc(100% + 32px)",margin:"0 -16px",padding:"2px 16px 4px",overflowX:"auto",overflowY:"hidden",scrollSnapType:"x proximity",WebkitOverflowScrolling:"touch",scrollbarWidth:"none",WebkitMaskImage:mask,maskImage:mask}}>
+    <nav ref={ref} className="mim-tabs" onScroll={()=>{update();setNudge(false);}} style={{display:"flex",gap:6,width:"calc(100% + 32px)",margin:"0 -16px",padding:"2px 16px 4px",overflowX:"auto",overflowY:"hidden",scrollSnapType:"x proximity",scrollPadding:"0 16px",WebkitOverflowScrolling:"touch",scrollbarWidth:"none",WebkitMaskImage:mask,maskImage:mask}}>
       {children}
     </nav>
     {arrow(-1,edges.left)}{arrow(1,edges.right)}
@@ -2261,6 +2264,15 @@ function HomeTab({user,onNavigate}){
           <div style={{fontSize:10,letterSpacing:"2px",textTransform:"uppercase",color:P.sub,fontWeight:700,marginBottom:10}}>Today's reminder</div>
           <p style={{fontFamily:"'Lora',serif",fontSize:18,lineHeight:1.6,color:P.text,margin:0}}>{affirmation}</p>
         </div>
+
+        <button onClick={()=>onNavigate&&onNavigate("booth")} style={{width:"100%",marginTop:14,padding:"16px 18px",borderRadius:20,background:P.glass,border:`1px solid ${P.line}`,backdropFilter:"blur(14px)",WebkitBackdropFilter:"blur(14px)",cursor:"pointer",textAlign:"left",fontFamily:"'Nunito',sans-serif",display:"flex",alignItems:"center",gap:14}}>
+          <span style={{flexShrink:0}}><BoothIcon size={44}/></span>
+          <span style={{flex:1,minWidth:0}}>
+            <span style={{display:"block",fontFamily:"'Lora',serif",fontSize:17,fontWeight:600,color:P.text}}>{BOOTH.name}</span>
+            <span style={{display:"block",fontSize:13,lineHeight:1.45,color:P.sub,marginTop:3}}>{getBoothPrompt()} Say it anonymously.</span>
+          </span>
+          <span aria-hidden="true" style={{fontSize:20,color:P.sub}}>›</span>
+        </button>
 
         <div style={{display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:10,marginTop:14}}>
           {actions.map(a=>(<button key={a.k} onClick={()=>onNavigate&&onNavigate(a.go)} style={{gridColumn:a.wide?"1 / -1":"auto",padding:"14px 8px",borderRadius:16,background:P.glass,border:`1px solid ${P.line}`,backdropFilter:"blur(14px)",WebkitBackdropFilter:"blur(14px)",cursor:"pointer",textAlign:"center",fontFamily:"'Nunito',sans-serif"}}>
