@@ -2,6 +2,7 @@
 // The caller's identity comes from a signed session token, never from the request itself.
 import { config, sb, sessionEmail, publicUser, opaqueId, anonId, threadAlias, readBody, ADMIN_EMAIL } from "./_lib.js";
 import { sealRow, openRows } from "./_private.js";
+import { emailPostOwner } from "./_reply-email.js";
 
 // Private tables: each row belongs to one person, identified by this column.
 const OWNED = {
@@ -89,7 +90,7 @@ const isFeed = (t) => t === "community_posts" || t === "community_replies";
 // A reply's author, name and community are always decided here, never by the app.
 async function buildReply(me, isAdmin, r) {
   const content = String(r.content || "").trim().slice(0, 1000);
-  const p = await sb(`community_posts?id=eq.${encodeURIComponent(r.post_id || "")}&select=id,community_id`);
+  const p = await sb(`community_posts?id=eq.${encodeURIComponent(r.post_id || "")}&select=id,community_id,user_id`);
   const post = Array.isArray(p.data) ? p.data[0] : null;
   if (!content || !post) return null;
   const is_anonymous = r.is_anonymous === true;
@@ -98,7 +99,8 @@ async function buildReply(me, isAdmin, r) {
     const u = await sb(`users?email=eq.${encodeURIComponent(me)}&select=username`);
     display_name = (Array.isArray(u.data) && u.data[0]?.username) || me.split("@")[0];
   }
-  return { post_id: post.id, community_id: post.community_id, user_id: me, display_name, content, is_anonymous, from_hallie: isAdmin && !is_anonymous };
+  // Kept off the saved row; only used to let the person who posted know
+  return { owner: post.user_id, post_id: post.id, community_id: post.community_id, user_id: me, display_name, content, is_anonymous, from_hallie: isAdmin && !is_anonymous };
 }
 
 export default async function handler(req, res) {
@@ -172,11 +174,13 @@ export default async function handler(req, res) {
     }
 
     if (M === "POST") {
-      let list = rows(body || {});
+      let list = rows(body || {}), replyOwner = null;
       if (table === "community_replies") {
         const reply = await buildReply(me, isAdmin, list[0] || {});
         if (!reply) return res.status(400).json({ error: "bad_reply" });
-        list = [reply];
+        const { owner, ...row } = reply;
+        replyOwner = owner;
+        list = [row];
       }
       if (table === "community_posts") list = list.map((r) => (r.is_anonymous === true && r.user_id === "anonymous" ? r : { ...r, user_id: me }));
       if (table === "post_reactions") list = list.map((r) => ({ ...r, user_id: me }));
@@ -198,6 +202,7 @@ export default async function handler(req, res) {
       }
       if (table === "set_it_down_submissions") list = list.map((r) => ({ word: String(r.word || "").trim().slice(0, ["app", "walk"].includes(r.event_tag) ? 140 : 40), event_tag: ["app", "walk"].includes(r.event_tag) ? r.event_tag : (r.event_tag || "set-it-down-saturday") }));
       const r = await sb(table, { method: "POST", body: Array.isArray(body) ? list : list[0], prefer });
+      if (r.ok && replyOwner) await emailPostOwner({ owner: replyOwner, from: me, canSee: async () => replyOwner === ADMIN_EMAIL || (await allowedCommunityIds(replyOwner)).includes(String(list[0].community_id)) });
       let out = r.data;
       if (isFeed(table)) out = addAliases(table, out);
       if (isFeed(table) || table === "post_reactions") out = hideMember(out, "user_id", me, isAdmin);
