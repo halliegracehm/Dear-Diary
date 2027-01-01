@@ -100,6 +100,9 @@ function spawnConfetti(){const emojis=["🌸","✨","🌿","💛","🌟","💫",
 const TOKEN_KEY="myinnermind_token";
 function getToken(){try{return localStorage.getItem(TOKEN_KEY)||"";}catch{return "";}}
 function setToken(t){try{t?localStorage.setItem(TOKEN_KEY,t):localStorage.removeItem(TOKEN_KEY);}catch{}}
+// Hallie's monthly email. Only ever called after the person says yes.
+const NOTE_KEY=email=>"mim_monthly_note_"+email;
+async function joinMonthlyNote(email){try{const r=await fetch("/api/add-to-mailchimp",{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${getToken()}`},body:JSON.stringify({source:"app"})});const d=await r.json();if(r.ok&&d.ok){persist.set(NOTE_KEY(email),"yes");return d;}}catch{}return null;}
 async function authCall(action,payload={}){const t=getToken();const res=await fetch("/api/auth",{method:"POST",headers:{"Content-Type":"application/json",...(t?{Authorization:`Bearer ${t}`}:{})},body:JSON.stringify({action,...payload})});let data={};try{data=await res.json();}catch{}if(res.status===401&&data?.error==="signed_out")window.dispatchEvent(new Event("mim-signed-out"));return{ok:res.ok,status:res.status,...data};}
 async function sbDirect(path,options={}){const res=await fetch(`${SUPABASE_URL}/rest/v1/${path}`,{method:options.method||"GET",headers:{"apikey":SUPABASE_KEY,"Authorization":`Bearer ${SUPABASE_KEY}`,"Content-Type":"application/json","Prefer":options.prefer||"return=representation"},body:options.body});if(res.status===204)return[];return res.json();}
 async function sbQuery(path,options={}){try{const t=getToken();const res=await fetch("/api/db",{method:"POST",headers:{"Content-Type":"application/json",...(t?{Authorization:`Bearer ${t}`}:{})},body:JSON.stringify({path,method:options.method||"GET",body:options.body?JSON.parse(options.body):undefined,prefer:options.prefer||"return=representation"})});let data=null;if(res.status===503){data=await sbDirect(path,options);}else{if(res.status===401){window.dispatchEvent(new Event("mim-signed-out"));return[];}const text=await res.text();data=text?JSON.parse(text):[];}if(data===null||data===undefined)return[];if(data?.code||data?.error){console.error("Database error:",data);return[];}return data;}catch(e){console.error("Network error:",e);return[];}}
@@ -234,7 +237,7 @@ useEffect(()=>{
         const r=await authCall("register",{email,username:authForm.username,password:authForm.password});
         if(r.status===503){const existing=await sbGet("users",`email=eq.${encodeURIComponent(email)}`);if(existing?.length>0){setAuthError("An account with that email already exists.");return;}const result=await sbInsert("users",{email,username:authForm.username,password_hash:hashStr(authForm.password),plan:"free"});if(result?.length>0){r.ok=true;r.user=result[0];r.token="legacy";}}
         if(!r.ok&&r.error){setAuthError(r.error);return;}
-        if(r.user&&r.token){const u=r.user;setToken(r.token);store.set("myinnerminduser",u);fetch("/api/add-to-mailchimp",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,name:authForm.username})}).catch(()=>{});setCurrentUser(u);setScreen("onboarding");}
+        if(r.user&&r.token){const u=r.user;setToken(r.token);store.set("myinnerminduser",u);if(authForm.monthly)joinMonthlyNote(email);setCurrentUser(u);setScreen("onboarding");}
         else{setAuthError("Something went wrong. Please try again.");}
       }else{
         if(!email||!authForm.password){setAuthError("Email and password are required.");return;}
@@ -589,7 +592,7 @@ function AuthScreen({mode,form,error,loading,pwaPrompt,onChange,onSubmit,onToggl
   if(showForgot)return <ForgotPasswordScreen onBack={()=>setShowForgot(false)}/>;
   return(<div style={{...S.page,justifyContent:"center",alignItems:"center"}}><div style={S.texture}/><GlobalStyles/><div style={S.authCard}><div style={{textAlign:"center",marginBottom:28}}><div style={{fontSize:44,marginBottom:10}}>🌿</div><div style={{fontFamily:"'Lora',serif",fontSize:26,color:"#7a4a1e",fontWeight:600}}>My Inner Mind</div><div style={{color:"#b08060",fontSize:13,marginTop:5,fontStyle:"italic"}}>{mode==="login"?"Welcome back":"Begin your journey inward"}</div></div>{mode==="register"&&(<Field label="Name"><input style={S.input} placeholder="Your name" value={form.username} onChange={e=>onChange({username:e.target.value})}/></Field>)}
     {mode==="register"&&(<p style={{fontSize:11,color:"#b08060",lineHeight:1.6,marginBottom:14,textAlign:"center"}}>By creating an account, you agree to our <a href="https://halliewho.com/terms-of-use/" target="_blank" rel="noopener noreferrer" style={{color:"#c8895a",textDecoration:"underline"}}>Terms of Use</a> and <a href="https://halliewho.com/privacy-policy/" target="_blank" rel="noopener noreferrer" style={{color:"#c8895a",textDecoration:"underline"}}>Privacy Policy</a>.</p>)}
-  <Field label="Email"><input style={S.input} type="email" placeholder="you@email.com" value={form.email} onChange={e=>onChange({email:e.target.value})} onKeyDown={e=>e.key==="Enter"&&onSubmit()}/></Field><Field label="Password"><PasswordInput style={S.input} placeholder="••••••••" value={form.password} onChange={e=>onChange({password:e.target.value})} onKeyDown={e=>e.key==="Enter"&&onSubmit()}/></Field>{mode==="login"&&(<div style={{textAlign:"right",marginTop:-8,marginBottom:12}}><button onClick={()=>setShowForgot(true)} style={{background:"none",border:"none",color:"#c8895a",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:"'Nunito',sans-serif"}}>Forgot password?</button></div>)}{error&&<div style={S.errorBox}>{error}</div>}<button onClick={onSubmit} disabled={loading} style={{...S.saveBtn,width:"100%",padding:"13px",fontSize:15,marginTop:4}}>{loading?"One moment...":mode==="login"?"Sign In →":"Create My Journal →"}</button><div style={{textAlign:"center",marginTop:18,fontSize:13,color:"#b08060"}}>{mode==="login"?"New here? ":"Already have an account? "}<button onClick={onToggle} style={{background:"none",border:"none",color:"#c8895a",fontWeight:700,cursor:"pointer",fontSize:13}}>{mode==="login"?"Create an account":"Sign in"}</button></div></div>{!pwaDismissed&&<PWABanner prompt={pwaPrompt} onDismiss={()=>setPwaDismissed(true)}/>}</div>);
+  <Field label="Email"><input style={S.input} type="email" placeholder="you@email.com" value={form.email} onChange={e=>onChange({email:e.target.value})} onKeyDown={e=>e.key==="Enter"&&onSubmit()}/></Field><Field label="Password"><PasswordInput style={S.input} placeholder="••••••••" value={form.password} onChange={e=>onChange({password:e.target.value})} onKeyDown={e=>e.key==="Enter"&&onSubmit()}/></Field>{mode==="register"&&(<label style={{display:"flex",alignItems:"flex-start",gap:10,fontSize:13,color:"#7a5a3e",lineHeight:1.5,margin:"0 0 14px",cursor:"pointer"}}><input type="checkbox" checked={!!form.monthly} onChange={e=>onChange({monthly:e.target.checked})} style={{accentColor:"#c8895a",width:18,height:18,flexShrink:0,marginTop:1}}/>Send me Hallie's monthly note about the app, the podcast, and her books. (Optional)</label>)}{mode==="login"&&(<div style={{textAlign:"right",marginTop:-8,marginBottom:12}}><button onClick={()=>setShowForgot(true)} style={{background:"none",border:"none",color:"#c8895a",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:"'Nunito',sans-serif"}}>Forgot password?</button></div>)}{error&&<div style={S.errorBox}>{error}</div>}<button onClick={onSubmit} disabled={loading} style={{...S.saveBtn,width:"100%",padding:"13px",fontSize:15,marginTop:4}}>{loading?"One moment...":mode==="login"?"Sign In →":"Create My Journal →"}</button><div style={{textAlign:"center",marginTop:18,fontSize:13,color:"#b08060"}}>{mode==="login"?"New here? ":"Already have an account? "}<button onClick={onToggle} style={{background:"none",border:"none",color:"#c8895a",fontWeight:700,cursor:"pointer",fontSize:13}}>{mode==="login"?"Create an account":"Sign in"}</button></div></div>{!pwaDismissed&&<PWABanner prompt={pwaPrompt} onDismiss={()=>setPwaDismissed(true)}/>}</div>);
 }
 
 function ForgotPasswordScreen({onBack}){
@@ -2233,6 +2236,25 @@ function LatestEpisode({P}){
   </div>);
 }
 
+// Asks members once if they want Hallie's monthly email. Goes away for good after yes or no.
+function MonthlyNote({user,P}){
+  const [state,setState]=useState(()=>persist.get(NOTE_KEY(user.email))?"hidden":"ask");
+  if(state==="hidden")return null;
+  const box={marginTop:14,padding:"18px 20px",borderRadius:20,background:P.glass,border:`1px solid ${P.line}`,backdropFilter:"blur(14px)",WebkitBackdropFilter:"blur(14px)"};
+  const btn={borderRadius:20,padding:"10px 18px",fontSize:14,fontWeight:700,fontFamily:"'Nunito',sans-serif",cursor:"pointer"};
+  async function yes(){setState("busy");const d=await joinMonthlyNote(user.email);setState(!d?"error":d.confirm?"confirm":"done");}
+  if(state==="done"||state==="confirm")return <div style={box} role="status"><p style={{fontFamily:"'Lora',serif",fontSize:16,lineHeight:1.55,color:P.text,margin:0}}>{state==="done"?"You're on the list. Talk soon. 💜":"Almost there. Check your email and tap the link to confirm. 💜"}</p></div>;
+  return(<div style={box}>
+    <div style={{fontFamily:"'Lora',serif",fontSize:18,fontWeight:600,color:P.text}}>Want my monthly note?</div>
+    <p style={{fontSize:14,lineHeight:1.55,color:P.sub,margin:"6px 0 14px"}}>One email a month from me about the app, the podcast, and my books, and how you can use it in your own life. Unsubscribe anytime.</p>
+    {state==="error"&&<p role="alert" style={{fontSize:13,fontWeight:700,color:P.text,margin:"0 0 12px"}}>That didn't go through. Please try again.</p>}
+    <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
+      <button onClick={yes} disabled={state==="busy"} style={{...btn,background:"#8a5428",color:"white",border:"1px solid #8a5428",opacity:state==="busy"?0.6:1}}>{state==="busy"?"One moment...":"Yes, send it"}</button>
+      <button onClick={()=>{persist.set(NOTE_KEY(user.email),"no");setState("hidden");}} style={{...btn,background:"transparent",color:P.text,border:`1px solid ${P.line}`}}>No thanks</button>
+    </div>
+  </div>);
+}
+
 function HomeTab({user,onNavigate}){
   const g=getTimeGreeting();const hour=new Date().getHours();
   const greeting=g.greeting.replace(/\s*[^\w\s.,'?!]+\s*$/u,"").trim();
@@ -2295,6 +2317,7 @@ function HomeTab({user,onNavigate}){
           <VoiceNotes user={user} P={P}/>
           <LatestEpisode P={P}/>
         </div>
+        <MonthlyNote user={user} P={P}/>
       </div>
       <div style={{flex:1,minHeight:180}}/>
     </div>
