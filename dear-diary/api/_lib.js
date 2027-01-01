@@ -2,6 +2,9 @@
 import crypto from "crypto";
 
 export const ADMIN_EMAIL = "halliegracehm@gmail.com";
+// Boards taken out for now. Their posts are still saved. To bring one back, remove it from this list
+// and add it back to PLANS in src/App.jsx.
+export const HIDDEN_ROOMS = new Set(["healing", "goals-career", "parenthood"]);
 const RC_PUBLIC_KEY = "appl_fzxjgNhvORlWaNPqmUTHtIaVytR";
 
 const DEFAULT_SUPABASE_URL = "https://xwhpyslvwnnbvyydimmg.supabase.co"; // public project URL

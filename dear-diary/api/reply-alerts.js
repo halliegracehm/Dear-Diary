@@ -1,5 +1,5 @@
 // New replies on the signed-in member's own posts, their email setting, and the "turn off" link in those emails.
-import { config, sb, sessionEmail, readBody, checkUnsubToken, ADMIN_EMAIL } from "./_lib.js";
+import { config, sb, sessionEmail, readBody, checkUnsubToken, ADMIN_EMAIL, HIDDEN_ROOMS } from "./_lib.js";
 import { blockedBy } from "./_reply-email.js";
 
 const enc = encodeURIComponent;
@@ -44,12 +44,12 @@ export default async function handler(req, res) {
       const base = { ready: true, emails: user.reply_emails === true, now };
       const [mine, rooms, seen, isBlocked] = await Promise.all([
         sb(`community_posts?user_id=eq.${enc(me)}&select=id,community_id,content&order=created_at.desc&limit=200`),
-        sb("communities?select=id,min_tier"),
+        sb("communities?select=id,slug,min_tier"),
         sb(`reply_seen?user_email=eq.${enc(me)}&select=post_id,seen_at`),
         blockedBy(me),
       ]);
       const level = me === ADMIN_EMAIL ? 99 : TIER_LEVEL[user.plan] ?? 0;
-      const open = new Set(list(rooms).filter((c) => (TIER_LEVEL[c.min_tier] ?? 99) <= level).map((c) => String(c.id)));
+      const open = new Set(list(rooms).filter((c) => !HIDDEN_ROOMS.has(c.slug) && (TIER_LEVEL[c.min_tier] ?? 99) <= level).map((c) => String(c.id)));
       const posts = new Map(list(mine).filter((p) => open.has(String(p.community_id))).map((p) => [String(p.id), p]));
       if (!posts.size) return res.status(200).json({ ...base, posts: [] });
       const since = new Date(user.replies_seen_at || 0);
