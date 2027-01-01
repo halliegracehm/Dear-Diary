@@ -123,6 +123,18 @@ export function anonId(email) {
   return email && email !== "anonymous" ? opaqueId("anon:" + email) : email;
 }
 
+const ALIAS_WORDS = ["Quiet", "Gentle", "Brave", "Cozy", "Golden", "Misty", "Kind", "Mellow", "Sunny", "Velvet", "Wandering", "Honest", "Starry", "Mossy", "Amber", "Silver", "Tender", "Steady", "Hopeful", "Dreamy", "Calm", "Curious", "Patient", "Wild", "Autumn", "Winter", "Rainy", "Moonlit", "Lucky", "Humble", "Bright", "Soft"];
+const ALIAS_ANIMALS = [["Fox", "🦊"], ["Owl", "🦉"], ["Otter", "🦦"], ["Bear", "🐻"], ["Deer", "🦌"], ["Rabbit", "🐰"], ["Hedgehog", "🦔"], ["Turtle", "🐢"], ["Butterfly", "🦋"], ["Swan", "🦢"], ["Dove", "🕊️"], ["Squirrel", "🐿️"], ["Badger", "🦡"], ["Bee", "🐝"], ["Koala", "🐨"], ["Panda", "🐼"], ["Dolphin", "🐬"], ["Seal", "🦭"], ["Ladybug", "🐞"], ["Penguin", "🐧"], ["Duck", "🦆"], ["Wolf", "🐺"], ["Cat", "🐱"], ["Robin", "🐦"]];
+
+// A made-up name for one person in one conversation. It is the same on every reply under that post,
+// and different under every other post, so the names can't be used to connect someone's confessions.
+export function threadAlias(email, postId) {
+  if (!email || email === "anonymous" || postId === undefined || postId === null) return null;
+  const h = crypto.createHmac("sha256", signingKey()).update(`alias:${postId}:${email}`).digest();
+  const [animal, emoji] = ALIAS_ANIMALS[h.readUInt32BE(4) % ALIAS_ANIMALS.length];
+  return { anon_name: `${ALIAS_WORDS[h.readUInt32BE(0) % ALIAS_WORDS.length]} ${animal}`, anon_emoji: emoji };
+}
+
 export async function revenueCatPlan(email) {
   try {
     const r = await fetch(`https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(email)}`, {
