@@ -123,6 +123,15 @@ export function anonId(email) {
   return email && email !== "anonymous" ? opaqueId("anon:" + email) : email;
 }
 
+// Proves a "turn off these emails" link really came from us, without putting an email address in it
+export function unsubToken(userId) {
+  return crypto.createHmac("sha256", signingKey()).update("reply-emails-off:" + userId).digest("base64url").slice(0, 32);
+}
+export function checkUnsubToken(userId, token) {
+  const a = Buffer.from(String(token || "")), b = Buffer.from(unsubToken(userId));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 const ALIAS_WORDS = ["Quiet", "Gentle", "Brave", "Cozy", "Golden", "Misty", "Kind", "Mellow", "Sunny", "Velvet", "Wandering", "Honest", "Starry", "Mossy", "Amber", "Silver", "Tender", "Steady", "Hopeful", "Dreamy", "Calm", "Curious", "Patient", "Wild", "Autumn", "Winter", "Rainy", "Moonlit", "Lucky", "Humble", "Bright", "Soft"];
 const ALIAS_ANIMALS = [["Fox", "🦊"], ["Owl", "🦉"], ["Otter", "🦦"], ["Bear", "🐻"], ["Deer", "🦌"], ["Rabbit", "🐰"], ["Hedgehog", "🦔"], ["Turtle", "🐢"], ["Butterfly", "🦋"], ["Swan", "🦢"], ["Dove", "🕊️"], ["Squirrel", "🐿️"], ["Badger", "🦡"], ["Bee", "🐝"], ["Koala", "🐨"], ["Panda", "🐼"], ["Dolphin", "🐬"], ["Seal", "🦭"], ["Ladybug", "🐞"], ["Penguin", "🐧"], ["Duck", "🦆"], ["Wolf", "🐺"], ["Cat", "🐱"], ["Robin", "🐦"]];
 
