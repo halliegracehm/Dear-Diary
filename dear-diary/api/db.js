@@ -1,6 +1,6 @@
 // Every database read/write from the app goes through here.
 // The caller's identity comes from a signed session token, never from the request itself.
-import { config, sb, sessionEmail, publicUser, opaqueId, anonId, threadAlias, readBody, ADMIN_EMAIL } from "./_lib.js";
+import { config, sb, sessionEmail, publicUser, opaqueId, anonId, threadAlias, readBody, ADMIN_EMAIL, HIDDEN_ROOMS } from "./_lib.js";
 import { sealRow, openRows } from "./_private.js";
 import { emailPostOwner } from "./_reply-email.js";
 
@@ -43,12 +43,12 @@ const TIER_LEVEL = { free: 0, community: 1, premium: 2, offtherecord: 2, archive
 async function allowedCommunityIds(me) {
   const [u, cs] = await Promise.all([
     sb(`users?email=eq.${encodeURIComponent(me)}&select=plan`),
-    sb("communities?select=id,min_tier"),
+    sb("communities?select=id,slug,min_tier"),
   ]);
   const plan = Array.isArray(u.data) && u.data[0] ? u.data[0].plan : "free";
   const level = TIER_LEVEL[plan] ?? 0;
   if (!Array.isArray(cs.data)) return [];
-  return cs.data.filter((c) => (TIER_LEVEL[c.min_tier] ?? 99) <= level).map((c) => String(c.id));
+  return cs.data.filter((c) => !HIDDEN_ROOMS.has(c.slug) && (TIER_LEVEL[c.min_tier] ?? 99) <= level).map((c) => String(c.id));
 }
 
 function buildQuery(params) {
@@ -167,6 +167,7 @@ export default async function handler(req, res) {
       }
       const r = await sb(`${table}${buildQuery(q)}`);
       let out = r.data;
+      if (table === "communities" && Array.isArray(out)) out = out.filter((c) => !HIDDEN_ROOMS.has(c.slug));
       if (isFeed(table)) out = await visibleTo(me, out);
       if (isFeed(table)) out = addAliases(table, out);
       if (isFeed(table) || table === "post_reactions") out = hideMember(out, "user_id", me, isAdmin);
