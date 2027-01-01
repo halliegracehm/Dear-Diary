@@ -76,6 +76,11 @@ export default async function handler(req, res) {
     res.setHeader("Vary", "Origin");
   }
   if (req.method === "OPTIONS") return res.status(204).end();
+  if (req.method === "GET") {
+    // Health check: says whether the keys work, never what they are or who is on the list
+    const r = await mc("?count=1&fields=total_items").catch(() => ({ ok: false, status: 0 }));
+    return res.status(200).json({ service: "signup", version: 2, mailchimp: r.ok ? "ok" : `error ${r.status}`, welcomeEmail: !!process.env.RESEND_API_KEY });
+  }
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
   const body = readBody(req);
