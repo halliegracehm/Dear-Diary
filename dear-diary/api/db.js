@@ -1,6 +1,6 @@
 // Every database read/write from the app goes through here.
 // The caller's identity comes from a signed session token, never from the request itself.
-import { config, sb, sessionEmail, publicUser, opaqueId, anonId, readBody, ADMIN_EMAIL } from "./_lib.js";
+import { config, sb, sessionEmail, publicUser, opaqueId, anonId, threadAlias, readBody, ADMIN_EMAIL } from "./_lib.js";
 import { sealRow, openRows } from "./_private.js";
 
 // Private tables: each row belongs to one person, identified by this column.
@@ -58,6 +58,12 @@ function buildQuery(params) {
 function hideMember(rowsOut, field, me, isAdmin) {
   if (isAdmin || !Array.isArray(rowsOut)) return rowsOut;
   return rowsOut.map((r) => (r && r[field] && r[field] !== me ? { ...r, [field]: r.is_anonymous ? anonId(r[field]) : opaqueId(r[field]) } : r));
+}
+
+// Anonymous posts and replies get their made-up name here, while the real author is still known
+function addAliases(table, rowsOut) {
+  if (!Array.isArray(rowsOut)) return rowsOut;
+  return rowsOut.map((r) => (r && r.is_anonymous === true ? { ...r, ...threadAlias(r.user_id, table === "community_posts" ? r.id : r.post_id) } : r));
 }
 
 // Posts and replies, minus anyone this member has blocked (under their name or anonymously)
@@ -160,6 +166,7 @@ export default async function handler(req, res) {
       const r = await sb(`${table}${buildQuery(q)}`);
       let out = r.data;
       if (isFeed(table)) out = await visibleTo(me, out);
+      if (isFeed(table)) out = addAliases(table, out);
       if (isFeed(table) || table === "post_reactions") out = hideMember(out, "user_id", me, isAdmin);
       return res.status(r.status).json(out);
     }
@@ -192,6 +199,7 @@ export default async function handler(req, res) {
       if (table === "set_it_down_submissions") list = list.map((r) => ({ word: String(r.word || "").trim().slice(0, ["app", "walk"].includes(r.event_tag) ? 140 : 40), event_tag: ["app", "walk"].includes(r.event_tag) ? r.event_tag : (r.event_tag || "set-it-down-saturday") }));
       const r = await sb(table, { method: "POST", body: Array.isArray(body) ? list : list[0], prefer });
       let out = r.data;
+      if (isFeed(table)) out = addAliases(table, out);
       if (isFeed(table) || table === "post_reactions") out = hideMember(out, "user_id", me, isAdmin);
       return res.status(r.status).json(out);
     }
